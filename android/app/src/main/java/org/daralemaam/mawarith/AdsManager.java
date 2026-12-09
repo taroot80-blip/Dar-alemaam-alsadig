@@ -41,8 +41,8 @@ public final class AdsManager {
     static final boolean TEST_MODE = BuildConfig.DEBUG;            // نسخة التجربة تعرض إعلانات تجريبية دائمًا
     static final String BANNER_ID = TEST_MODE ? "ca-app-pub-3940256099942544/6300978111" : "ca-app-pub-3387103384174605/4555450265";
     static final String INTERSTITIAL_ID = TEST_MODE ? "ca-app-pub-3940256099942544/1033173712" : "";
-    static final String SUPABASE_URL = "SUPABASE_URL";              // https://xxxx.supabase.co
-    static final String SUPABASE_ANON = "SUPABASE_ANON_KEY";        // مفتاح القراءة العام فقط
+    static final String SUPABASE_URL = "https://ckounswwbsfbvtwczoqn.supabase.co";
+    static final String SUPABASE_ANON = "sb_publishable_5reApMleeJ9PPRSdmAD0MQ_kNlNuECa"; // مفتاح القراءة العام فقط
     static final long INTERSTITIAL_GAP_MS = 3 * 60 * 1000;          // إعلان واحد كل 3 دقائق على الأكثر
 
     private final Activity act;
@@ -126,7 +126,7 @@ public final class AdsManager {
 
     /** يقرأ صف التطبيق وصف «all» من Supabase في خيط جانبي. */
     private void fetchSwitch() {
-        if (SUPABASE_URL.startsWith("SUPABASE")) return;
+        if (SUPABASE_URL.isEmpty()) return;
         new Thread(() -> {
             try {
                 URL u = new URL(SUPABASE_URL + "/rest/v1/ad_switches?select=app_id,enabled,banner,interstitial&app_id=in.(all," + APP_ID + ")");
