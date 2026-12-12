@@ -23,6 +23,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
 import java.io.ByteArrayInputStream;
@@ -47,6 +48,7 @@ public class MainActivity extends Activity {
             + "return 0})()";
 
     private WebView web;
+    private AdsManager ads;
     private TextToSpeech tts;
     private boolean ttsReady;
     private String geoOrigin;
@@ -55,7 +57,9 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        FrameLayout root = new FrameLayout(this);
+        // التطبيق فوق، وشريط الإعلان (إن كان مفعّلًا من «مفتاح الإعلانات») أسفله
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(BG);
         web = new WebView(this);
         web.setBackgroundColor(BG);
@@ -71,9 +75,13 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new AssetClient());
         web.setWebChromeClient(new Chrome());
         web.addJavascriptInterface(new Speech(), "AndroidTTS");
-        root.addView(web, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        root.addView(web, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        FrameLayout adBar = new FrameLayout(this);
+        root.addView(adBar, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         setContentView(root);
+        ads = new AdsManager(this, adBar);
+        ads.start();
 
         tts = new TextToSpeech(this, new TextToSpeech.OnInitListener() {
             @Override
@@ -128,13 +136,21 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        if (ads != null) ads.resume();
+    }
+
+    @Override
     protected void onPause() {
+        if (ads != null) ads.pause();
         super.onPause();
         if (tts != null) tts.stop();
     }
 
     @Override
     protected void onDestroy() {
+        if (ads != null) ads.destroy();
         if (tts != null) tts.shutdown();
         web.destroy();
         super.onDestroy();

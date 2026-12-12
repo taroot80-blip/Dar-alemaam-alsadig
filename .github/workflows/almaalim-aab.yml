@@ -2,7 +2,7 @@ name: Almaalim Android build
 
 on:
   push:
-    branches: [main]
+    branches: [main, ads-almaalim]
     paths:
       - 'almaalim-android/**'
       - 'almaalim/**'
@@ -43,8 +43,21 @@ jobs:
             almaalim-android/app/build/outputs/bundle/release/app-release.aab
             almaalim-android/app/build/outputs/apk/debug/app-debug.apk
 
+      # فرع الإعلانات: تُنشر المخرجات في إصدار مستقل بدل حفظها في main
+      - name: Publish ads build
+        if: github.ref == 'refs/heads/ads-almaalim'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p out
+          cp almaalim-android/app/build/outputs/bundle/release/app-release.aab out/almaalim-ads-unsigned.aab
+          cp almaalim-android/app/build/outputs/apk/debug/app-debug.apk out/almaalim-ads-test.apk
+          gh release delete almaalim-ads --yes --cleanup-tag 2>/dev/null || true
+          gh release create almaalim-ads out/* --target ads-almaalim --latest=false --title "المعالم الناضرة 1.2 (3) — نسخة الإعلانات" --notes "الحزمة غير موقّعة: تُوقَّع بمفتاح الرفع قبل رفعها إلى Google Play. نسخة التجربة تعرض إعلانات تجريبية."
+
       # تُحفظ المخرجات في المستودع ليُوقَّع الحزمة بعدها بمفتاح الرفع
       - name: Commit outputs
+        if: github.ref == 'refs/heads/main'
         run: |
           D=almaalim-android/dist
           mkdir -p $D
