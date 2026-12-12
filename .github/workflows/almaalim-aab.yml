@@ -36,6 +36,22 @@ jobs:
       - name: Build bundle and test APK
         run: gradle -p almaalim-android :app:bundleRelease :app:assembleDebug --no-daemon --stacktrace
 
+      # التوقيع بمفتاح الرفع من أسرار المستودع (ALMAALIM_KS_B64 وALMAALIM_KS_PASSWORD)؛ الاسم المستعار يُقرأ من المفتاح نفسه
+      - name: Sign with upload key
+        env:
+          KS_B64: ${{ secrets.ALMAALIM_KS_B64 }}
+          KS_PW: ${{ secrets.ALMAALIM_KS_PASSWORD }}
+          KEY_PW: ${{ secrets.ALMAALIM_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KS_B64" ] || [ -z "$KS_PW" ]; then echo "::warning::لا مفتاح في الأسرار: الحزمة غير موقّعة"; exit 0; fi
+          KS="$RUNNER_TEMP/upload.jks"
+          echo "$KS_B64" | tr -d ' \r\n' | base64 -d > "$KS"
+          ALIAS=$(keytool -list -v -keystore "$KS" -storepass "$KS_PW" | sed -n 's/^Alias name: //p' | head -1)
+          [ -n "$ALIAS" ] || { echo "::error::تعذّر فتح المفتاح بكلمة السر"; exit 1; }
+          jarsigner -sigalg SHA256withRSA -digestalg SHA-256 -keystore "$KS" -storepass "$KS_PW" -keypass "${KEY_PW:-$KS_PW}" almaalim-android/app/build/outputs/bundle/release/app-release.aab "$ALIAS"
+          jarsigner -verify almaalim-android/app/build/outputs/bundle/release/app-release.aab | grep -q "jar verified" && echo "::notice::وُقّعت الحزمة بمفتاح الرفع"
+          rm -f "$KS"
+
       - uses: actions/upload-artifact@v4
         with:
           name: almaalim-android
@@ -50,10 +66,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p out
-          cp almaalim-android/app/build/outputs/bundle/release/app-release.aab out/almaalim-ads-unsigned.aab
+          AAB=almaalim-android/app/build/outputs/bundle/release/app-release.aab
+          if jarsigner -verify "$AAB" | grep -q "jar verified"; then N=almaalim-ads-signed.aab; else N=almaalim-ads-unsigned.aab; fi
+          cp "$AAB" out/$N
           cp almaalim-android/app/build/outputs/apk/debug/app-debug.apk out/almaalim-ads-test.apk
           gh release delete almaalim-ads --yes --cleanup-tag 2>/dev/null || true
-          gh release create almaalim-ads out/* --target ads-almaalim --latest=false --title "المعالم الناضرة 1.2 (3) — نسخة الإعلانات" --notes "الحزمة غير موقّعة: تُوقَّع بمفتاح الرفع قبل رفعها إلى Google Play. نسخة التجربة تعرض إعلانات تجريبية."
+          gh release create almaalim-ads out/* --target ads-almaalim --latest=false --title "المعالم الناضرة 1.2 (3) — نسخة الإعلانات" --notes "$N للرفع إلى Google Play. نسخة التجربة تعرض إعلانات تجريبية."
 
       # تُحفظ المخرجات في المستودع ليُوقَّع الحزمة بعدها بمفتاح الرفع
       - name: Commit outputs
