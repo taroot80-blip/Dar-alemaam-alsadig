@@ -1449,6 +1449,8 @@ function calculate(){
   compute();
   stale = false; $('#staleNote').hidden = true; $('#result').classList.remove('is-stale'); syncPdf();
   $('#resultCard').scrollIntoView({behavior:'smooth', block:'start'});
+  // إعلان مستعرض بعد عرض النتيجة (في تطبيق أندرويد فقط، والتطبيق يحدّه بمرة كل 3 دقائق)
+  if (last && window.AndroidApp && window.AndroidApp.adBreak) setTimeout(()=>{ try { window.AndroidApp.adBreak(); } catch(e){} }, 900);
 }
 function compute(){
   const inp = readInputs();

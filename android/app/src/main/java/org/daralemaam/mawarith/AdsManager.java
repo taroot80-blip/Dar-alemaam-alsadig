@@ -40,7 +40,7 @@ public final class AdsManager {
     static final String APP_ID = "mawarith";
     static final boolean TEST_MODE = BuildConfig.DEBUG;            // نسخة التجربة تعرض إعلانات تجريبية دائمًا
     static final String BANNER_ID = TEST_MODE ? "ca-app-pub-3940256099942544/6300978111" : "ca-app-pub-3387103384174605/4555450265";
-    static final String INTERSTITIAL_ID = TEST_MODE ? "ca-app-pub-3940256099942544/1033173712" : "";
+    static final String INTERSTITIAL_ID = TEST_MODE ? "ca-app-pub-3940256099942544/1033173712" : "ca-app-pub-3387103384174605/3212050210"; // mawarith_interstitial_result
     static final String SUPABASE_URL = "https://ckounswwbsfbvtwczoqn.supabase.co";
     static final String SUPABASE_ANON = "sb_publishable_5reApMleeJ9PPRSdmAD0MQ_kNlNuECa"; // مفتاح القراءة العام فقط
     static final long INTERSTITIAL_GAP_MS = 3 * 60 * 1000;          // إعلان واحد كل 3 دقائق على الأكثر

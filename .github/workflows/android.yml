@@ -2,7 +2,7 @@ name: Android build
 
 on:
   push:
-    branches: [ccr-491a6156-z33u4z]
+    branches: [ccr-491a6156-z33u4z, ads-mawarith]
     paths:
       - 'android/**'
       - 'index.html'
@@ -41,6 +41,24 @@ jobs:
       - name: Build bundle, release APK and test APK
         run: gradle -p android bundleRelease assembleRelease assembleDebug --no-daemon --stacktrace
 
+      # التوقيع بمفتاح الرفع من أسرار المستودع (MAWARITH_KS_B64 وMAWARITH_KS_PASSWORD)؛ الاسم المستعار يُقرأ من المفتاح نفسه
+      - name: Sign with upload key
+        env:
+          KS_B64: ${{ secrets.MAWARITH_KS_B64 }}
+          KS_PW: ${{ secrets.MAWARITH_KS_PASSWORD }}
+          KEY_PW: ${{ secrets.MAWARITH_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KS_B64" ] || [ -z "$KS_PW" ]; then echo "::warning::لا مفتاح في الأسرار: الحزمة غير موقّعة"; exit 0; fi
+          KS="$RUNNER_TEMP/upload.jks"
+          echo "$KS_B64" | tr -cd 'A-Za-z0-9+/=' | base64 -d > "$KS"
+          ALIAS=$(keytool -list -v -keystore "$KS" -storepass "$KS_PW" | sed -n 's/^Alias name: //p' | head -1)
+          [ -n "$ALIAS" ] || { echo "::error::تعذّر فتح المفتاح بكلمة السر"; exit 1; }
+          AAB=android/app/build/outputs/bundle/release/app-release.aab
+          jarsigner -sigalg SHA256withRSA -digestalg SHA-256 -keystore "$KS" -storepass "$KS_PW" -keypass "${KEY_PW:-$KS_PW}" "$AAB" "$ALIAS"
+          jarsigner -verify "$AAB" | grep -q "jar verified" && echo "::notice::وُقّعت الحزمة بمفتاح الرفع"
+          keytool -list -v -keystore "$KS" -storepass "$KS_PW" | grep -m1 "SHA1:" || true
+          rm -f "$KS"
+
       - uses: actions/upload-artifact@v4
         with:
           name: mawarith-android
@@ -49,8 +67,23 @@ jobs:
             android/app/build/outputs/apk/debug/app-debug.apk
             android/app/build/outputs/apk/release/app-release-unsigned.apk
 
+      # فرع الإعلانات: تُنشر المخرجات في إصدار مستقل
+      - name: Publish ads build
+        if: github.ref == 'refs/heads/ads-mawarith'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p out
+          AAB=android/app/build/outputs/bundle/release/app-release.aab
+          if jarsigner -verify "$AAB" | grep -q "jar verified"; then N=mawarith-ads-signed.aab; else N=mawarith-ads-unsigned.aab; fi
+          cp "$AAB" out/$N
+          cp android/app/build/outputs/apk/debug/app-debug.apk out/mawarith-ads-test.apk
+          gh release delete mawarith-ads --yes --cleanup-tag 2>/dev/null || true
+          gh release create mawarith-ads out/* --target ads-mawarith --latest=false --title "حاسبتنا الجعفرية 1.2 (3) — إعلان مستعرض بعد النتيجة" --notes "$N للرفع إلى Google Play. نسخة التجربة تعرض إعلانات تجريبية."
+
       # تُحفظ المخرجات في الفرع ليُوقَّع الحزمة لاحقًا بمفتاح الرفع
       - name: Commit outputs
+        if: github.ref != 'refs/heads/ads-mawarith'
         run: |
           mkdir -p dist
           cp android/app/build/outputs/bundle/release/app-release.aab dist/mawarith-unsigned.aab
