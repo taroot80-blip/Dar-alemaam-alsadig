@@ -49,7 +49,7 @@ jobs:
           KS_PW=$(printf %s "$KS_PW" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
           KEY_PW=$(printf %s "$KEY_PW" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
           echo "::notice::حجم ملف المفتاح بعد فك الترميز: $(stat -c %s "$KS") بايت (المتوقع 2668)"
-          keytool -list -v -keystore "$KS" -storepass "$KS_PW" >"$RUNNER_TEMP/kt.out" 2>&1 || true; echo "::notice::طول كلمة السر: ${#KS_PW} حرفًا (المتوقع 24)"
+          keytool -list -v -keystore "$KS" -storepass "$KS_PW" >"$RUNNER_TEMP/kt.out" 2>&1 || true; echo "::notice::طول كلمة السر: ${#KS_PW} حرفًا (المتوقع 24) — بصمتها $(printf %s "$KS_PW" | sha256sum | cut -c1-12) (المتوقع 7716b41430f7) — بصمة الملف $(sha256sum "$KS" | cut -c1-12)"
           ALIAS=$(sed -n 's/^Alias name: //p' "$RUNNER_TEMP/kt.out" | head -1)
           [ -n "$ALIAS" ] || echo "::warning::رسالة keytool: $(grep -i "error" "$RUNNER_TEMP/kt.out" | head -c 200 | tr '\n' ' ')"
           [ -n "$ALIAS" ] || { echo "::error::تعذّر فتح المفتاح بكلمة السر"; exit 1; }
