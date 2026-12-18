@@ -79,7 +79,7 @@ jobs:
           cp "$AAB" out/$N
           cp android/app/build/outputs/apk/debug/app-debug.apk out/mawarith-ads-test.apk
           gh release delete mawarith-ads --yes --cleanup-tag 2>/dev/null || true
-          gh release create mawarith-ads out/* --target ads-mawarith --latest=false --title "حاسبتنا الجعفرية 1.2 (3) — إعلان مستعرض بعد النتيجة" --notes "$N للرفع إلى Google Play. نسخة التجربة تعرض إعلانات تجريبية."
+          gh release create mawarith-ads out/* --target ads-mawarith --latest=false --title "حاسبتنا الجعفرية 1.2.1 (4) — إعلان مستعرض بعد النتيجة" --notes "$N للرفع إلى Google Play. نسخة التجربة تعرض إعلانات تجريبية."
 
       # تُحفظ المخرجات في الفرع ليُوقَّع الحزمة لاحقًا بمفتاح الرفع
       - name: Commit outputs
