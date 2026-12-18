@@ -27,11 +27,14 @@ import java.io.OutputStream;
 public class MainActivity extends Activity {
     private WebView web;
     private AdsManager ads;
+    /** وقت آخر طلب لنافذة التقييم، ليُمنع الإعلان المستعرض فوقها. */
+    private volatile long reviewAskedAt = 0;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         InAppUpdates.attach(this);
+        InAppReview.markFirstRun(this);
         web = new WebView(this);
         web.setBackgroundColor(0xFF0B0805);
         // الحاسبة فوق، وشريط الإعلان (إن كان مفعّلًا من «مفتاح الإعلانات») أسفلها
@@ -139,7 +142,19 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void adBreak() {
-            runOnUiThread(() -> { if (ads != null) ads.maybeShowInterstitial(); });
+            runOnUiThread(() -> {
+                // لا إعلان مستعرض فوق نافذة التقييم
+                if (android.os.SystemClock.elapsedRealtime() - reviewAskedAt < 60_000 && reviewAskedAt != 0) return;
+                if (ads != null) ads.maybeShowInterstitial();
+            });
+        }
+
+        /** لحظة نجاح فعلية: ظهرت نتيجة القسمة. قد تُعرض بعدها نافذة تقييم Google Play. */
+        @JavascriptInterface
+        public void success() {
+            runOnUiThread(() -> {
+                if (InAppReview.onSuccess(MainActivity.this)) reviewAskedAt = android.os.SystemClock.elapsedRealtime();
+            });
         }
 
         @JavascriptInterface

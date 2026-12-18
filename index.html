@@ -1450,6 +1450,8 @@ function calculate(){
   stale = false; $('#staleNote').hidden = true; $('#result').classList.remove('is-stale'); syncPdf();
   $('#resultCard').scrollIntoView({behavior:'smooth', block:'start'});
   // إعلان مستعرض بعد عرض النتيجة (في تطبيق أندرويد فقط، والتطبيق يحدّه بمرة كل 3 دقائق)
+  // لحظة نجاح فعلية: ظهرت النتيجة (قد تُعرض بعدها نافذة تقييم Google Play، ولا إعلان فوقها)
+  if (last && window.AndroidApp && window.AndroidApp.success) { try { window.AndroidApp.success(); } catch(e){} }
   if (last && window.AndroidApp && window.AndroidApp.adBreak) setTimeout(()=>{ try { window.AndroidApp.adBreak(); } catch(e){} }, 900);
 }
 function compute(){
