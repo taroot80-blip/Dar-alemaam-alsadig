@@ -1,33 +1,59 @@
-"""Installs the shrunk release, solves the built-in example, saves the PDF, and fails on any crash."""
-import re, subprocess, sys, time, os
+"""Installs the shrunk release on an emulator, solves the built-in example inside the app,
+compares the result with the known one, saves the PDF through the app, and fails on any crash."""
+import json, os, re, subprocess, sys, time, urllib.request
+import websocket  # pip install websocket-client
+
 PKG = "org.daralemaam.mawarith"
+EXPECTED = ["١٨٠٬٠٠٠", "١٥٨٬٠٠٠", "١٠٬٥٩٣٫٧٥", "٢٧٬٨٣٩٫٢٨٦", "٣٥٬٠٥٤٫٨٤٧", "١٦٬٩٠٢٫٤٢٣"]
 os.makedirs("emu", exist_ok=True)
-def adb(*a, **k): return subprocess.run(["adb", *a], capture_output=True, text=True, errors="replace", timeout=180, **k).stdout
-def shot(n):
-    with open(f"emu/{n}.png", "wb") as f: subprocess.run(["adb", "exec-out", "screencap", "-p"], stdout=f)
-def nodes():
-    adb("shell", "uiautomator", "dump", "/sdcard/u.xml")
-    x = adb("shell", "cat", "/sdcard/u.xml")
-    return [(m[1] or m[2], [int(v) for v in re.findall(r"\d+", m[3])]) for m in re.finditer(r'text="([^"]*)".*?content-desc="([^"]*)".*?bounds="([^"]*)"', x)]
-def tap(word, swipes=14):
-    for _ in range(swipes):
-        for t, b in nodes():
-            if word in t and b[3] - b[1] > 20 and 250 < (b[1] + b[3]) // 2 < H - 200:
-                adb("shell", "input", "tap", str((b[0] + b[2]) // 2), str((b[1] + b[3]) // 2)); print("tapped", t[:50]); time.sleep(3); return True
-        adb("shell", "input", "swipe", str(W // 2), str(H * 3 // 4), str(W // 2), str(H * 2 // 5), "300"); time.sleep(1)
-    print("NOT FOUND", word); return False
+
+def adb(*a):
+    return subprocess.run(["adb", *a], capture_output=True, text=True, errors="replace", timeout=240).stdout
+
+def shot(name):
+    with open(f"emu/{name}.png", "wb") as f:
+        subprocess.run(["adb", "exec-out", "screencap", "-p"], stdout=f)
+
+def start():
+    adb("shell", "am", "start", "-W", "-n", PKG + "/.MainActivity")
+
 print(adb("install", "-r", sys.argv[1]))
-W, H = [int(v) for v in re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))[-1]]
 adb("logcat", "-c")
-adb("shell", "am", "start", "-W", "-n", PKG + "/.MainActivity"); time.sleep(15); shot("1-open")
-steps = []
-for i, w in enumerate(sys.argv[2:] or ["مثال", "احسب", "PDF"]):
-    steps.append((w, tap(w))); shot(f"{i+2}-step"); open(f"emu/{i+2}-text.txt", "w").write("\n".join(t for t, _ in nodes() if t))
-time.sleep(8); shot("9-end")
-print("downloads:", adb("shell", "ls", "-la", "/sdcard/Download"))
-adb("shell", "am", "start", "-n", PKG + "/.MainActivity"); time.sleep(3)
+start(); time.sleep(20); shot("1-open")
+
+checks = {}
+pid = adb("shell", "pidof", PKG).strip()
+checks["running"] = bool(pid)
+print("sockets", re.findall(r"@(webview\S+)", adb("shell", "cat", "/proc/net/unix")))
+adb("forward", "tcp:9333", f"localabstract:webview_devtools_remote_{pid}")
+pages = json.load(urllib.request.urlopen("http://127.0.0.1:9333/json"))
+page = next(p for p in pages if "index.html" in p["url"])
+ws = websocket.create_connection(page["webSocketDebuggerUrl"], suppress_origin=True, timeout=120)
+n = 0
+def js(expr):
+    global n; n += 1
+    ws.send(json.dumps({"id": n, "method": "Runtime.evaluate", "params": {"expression": expr, "returnByValue": True, "awaitPromise": True}}))
+    while True:
+        r = json.loads(ws.recv())
+        if r.get("id") == n:
+            return r["result"]["result"].get("value")
+
+checks["bridge"] = js("typeof AndroidApp.savePdf + typeof AndroidApp.success + typeof AndroidApp.adBreak + typeof AndroidApp.copy") == "function" * 4
+js("document.querySelector('#example').click()"); time.sleep(3)
+js("document.querySelector('#calc').click()"); time.sleep(8); shot("2-result")
+text = js("document.querySelector('#result').innerText") or ""
+checks["result"] = all(x in text for x in EXPECTED)
+checks["copy"] = js("(()=>{try{AndroidApp.copy('test');return true}catch(e){return String(e)}})()") is True
+js("document.querySelector('#pdfBtn').click()"); time.sleep(25)
+message = js("document.querySelector('#pdfMsg').textContent"); shot("3-pdf")
+files = adb("shell", "ls", "-la", "/sdcard/Download"); print("pdf:", message, "\n", files)
+checks["pdf"] = ".pdf" in files.lower()
+start(); time.sleep(3)
 adb("shell", "monkey", "-p", PKG, "--pct-syskeys", "0", "--throttle", "150", "-s", "7", "400")
-log = adb("logcat", "-d"); open("emu/logcat.txt", "w").write(log)
-bad = [l for l in log.splitlines() if "FATAL EXCEPTION" in l or "NoSuchMethod" in l and PKG in l or "ClassNotFoundException" in l and PKG in l]
-print("steps", steps, "crashes", bad)
-sys.exit(1 if any("FATAL" in l for l in bad) or not all(s for _, s in steps) else 0)
+time.sleep(3); shot("4-monkey")
+log = adb("logcat", "-d")
+with open("emu/logcat.txt", "w") as f: f.write(log)
+mine = [l for l in log.splitlines() if "FATAL EXCEPTION" in l or (PKG in l and re.search(r"NoSuchMethod|NoClassDef|ClassNotFound|VerifyError", l))]
+checks["no crash"] = not mine
+print("CHECKS", checks, mine[:5])
+sys.exit(0 if all(checks.values()) else 1)

@@ -105,7 +105,7 @@ jobs:
           api-level: 34
           target: google_apis
           arch: x86_64
-          script: python3 tools/emulator_check.py /tmp/r8.apk
+          script: pip install -q websocket-client && python3 tools/emulator_check.py /tmp/r8.apk
       - uses: actions/upload-artifact@v4
         if: always()
         with:
