@@ -26,17 +26,28 @@ import java.io.OutputStream;
 /** يعرض الحاسبة من ملفات التطبيق، ويفتح الروابط الخارجية في المتصفح. */
 public class MainActivity extends Activity {
     private WebView web;
+    private AdsManager ads;
+    /** وقت آخر طلب لنافذة التقييم، ليُمنع الإعلان المستعرض فوقها. */
+    private volatile long reviewAskedAt = 0;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         InAppUpdates.attach(this);
+        InAppReview.markFirstRun(this);
         web = new WebView(this);
         web.setBackgroundColor(0xFF0B0805);
-        setContentView(web);
+        // الحاسبة فوق، وشريط الإعلان (إن كان مفعّلًا من «مفتاح الإعلانات») أسفلها
+        android.widget.LinearLayout root = new android.widget.LinearLayout(this);
+        root.setOrientation(android.widget.LinearLayout.VERTICAL);
+        root.setBackgroundColor(0xFF0B0805);
+        android.widget.FrameLayout adBar = new android.widget.FrameLayout(this);
+        root.addView(web, new android.widget.LinearLayout.LayoutParams(-1, 0, 1f));
+        root.addView(adBar, new android.widget.LinearLayout.LayoutParams(-1, -2));
+        setContentView(root);
 
         // أندرويد 15 فما فوق يرسم تحت أشرطة النظام، فنُبعد المحتوى عنها
-        web.setOnApplyWindowInsetsListener((v, insets) -> {
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
             int l, t, r, b;
             if (Build.VERSION.SDK_INT >= 30) {
                 android.graphics.Insets i = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
@@ -68,9 +79,16 @@ public class MainActivity extends Activity {
             }
         });
 
+        ads = new AdsManager(this, adBar);
+        ads.start();
+
         if (state != null) web.restoreState(state);
         else web.loadUrl("file:///android_asset/index.html");
     }
+
+    @Override protected void onResume() { super.onResume(); if (ads != null) ads.resume(); }
+    @Override protected void onPause() { if (ads != null) ads.pause(); super.onPause(); }
+    @Override protected void onDestroy() { if (ads != null) ads.destroy(); super.onDestroy(); }
 
     @Override
     protected void onSaveInstanceState(Bundle out) {
@@ -120,6 +138,23 @@ public class MainActivity extends Activity {
             } catch (Exception e) {
                 return "تعذّر حفظ الملف.";
             }
+        }
+
+        @JavascriptInterface
+        public void adBreak() {
+            runOnUiThread(() -> {
+                // لا إعلان مستعرض فوق نافذة التقييم
+                if (android.os.SystemClock.elapsedRealtime() - reviewAskedAt < 60_000 && reviewAskedAt != 0) return;
+                if (ads != null) ads.maybeShowInterstitial();
+            });
+        }
+
+        /** لحظة نجاح فعلية: ظهرت نتيجة القسمة. قد تُعرض بعدها نافذة تقييم Google Play. */
+        @JavascriptInterface
+        public void success() {
+            runOnUiThread(() -> {
+                if (InAppReview.onSuccess(MainActivity.this)) reviewAskedAt = android.os.SystemClock.elapsedRealtime();
+            });
         }
 
         @JavascriptInterface

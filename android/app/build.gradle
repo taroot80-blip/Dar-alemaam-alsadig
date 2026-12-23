@@ -10,19 +10,26 @@ android {
         applicationId 'org.daralemaam.mawarith'
         minSdk 24
         targetSdk 36
-        versionCode 1
-        versionName '1.0'
+        versionCode 6
+        versionName '1.4'
     }
 
     buildTypes {
         release {
-            minifyEnabled false
+            // R8: شرط جودة الكود في Google Play قبل 15 فبراير 2027
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
 
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
+    }
+
+    buildFeatures {
+        buildConfig true
     }
 
     lint {
@@ -33,4 +40,8 @@ android {
 dependencies {
     // تحديثات Google Play من داخل التطبيق (مرن وإجباري)
     implementation 'com.google.android.play:app-update:2.1.0'
+    // نافذة تقييم Google Play المدمجة
+    implementation 'com.google.android.play:review:2.0.2'
+    implementation 'com.google.android.gms:play-services-ads:24.4.0'
+    implementation 'com.google.android.ump:user-messaging-platform:3.2.0'
 }
