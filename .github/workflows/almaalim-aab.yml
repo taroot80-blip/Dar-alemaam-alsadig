@@ -1,12 +1,7 @@
 name: Almaalim Android build
 
+# البناء عند الطلب فقط (زر Run workflow)
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'almaalim-android/**'
-      - 'almaalim/**'
-      - '.github/workflows/almaalim-aab.yml'
   workflow_dispatch:
 
 permissions:
@@ -36,6 +31,27 @@ jobs:
       - name: Build bundle and test APK
         run: gradle -p almaalim-android :app:bundleRelease :app:assembleDebug --no-daemon --stacktrace
 
+      # التوقيع بمفتاح الرفع من أسرار المستودع (ALMAALIM_KS_B64 وALMAALIM_KS_PASSWORD)؛ الاسم المستعار يُقرأ من المفتاح نفسه
+      - name: Sign with upload key
+        env:
+          KS_B64: ${{ secrets.ALMAALIM_KS_B64 }}
+          KS_PW: ${{ secrets.ALMAALIM_KS_PASSWORD }}
+          KEY_PW: ${{ secrets.ALMAALIM_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KS_B64" ] || [ -z "$KS_PW" ]; then echo "::warning::لا مفتاح في الأسرار: الحزمة غير موقّعة"; exit 0; fi
+          KS="$RUNNER_TEMP/upload.jks"
+          echo "$KS_B64" | tr -d ' \r\n' | base64 -d > "$KS"
+          KS_PW=$(printf %s "$KS_PW" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+          KEY_PW=$(printf %s "$KEY_PW" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+          echo "::notice::حجم ملف المفتاح بعد فك الترميز: $(stat -c %s "$KS") بايت (المتوقع 2668)"
+          keytool -list -v -keystore "$KS" -storepass "$KS_PW" >"$RUNNER_TEMP/kt.out" 2>&1 || true; echo "::notice::طول كلمة السر: ${#KS_PW} حرفًا (المتوقع 24) — بصمتها $(printf %s "$KS_PW" | sha256sum | cut -c1-12) (المتوقع 7716b41430f7) — بصمة الملف $(sha256sum "$KS" | cut -c1-12)"
+          ALIAS=$(sed -n 's/^Alias name: //p' "$RUNNER_TEMP/kt.out" | head -1)
+          [ -n "$ALIAS" ] || echo "::warning::رسالة keytool: $(grep -i "error" "$RUNNER_TEMP/kt.out" | head -c 200 | tr '\n' ' ')"
+          [ -n "$ALIAS" ] || { echo "::warning::تعذّر فتح المفتاح بكلمة السر: تُنشر الحزمة غير موقّعة"; rm -f "$KS"; exit 0; }
+          jarsigner -sigalg SHA256withRSA -digestalg SHA-256 -keystore "$KS" -storepass "$KS_PW" -keypass "${KEY_PW:-$KS_PW}" almaalim-android/app/build/outputs/bundle/release/app-release.aab "$ALIAS"
+          jarsigner -verify almaalim-android/app/build/outputs/bundle/release/app-release.aab | grep -q "jar verified" && echo "::notice::وُقّعت الحزمة بمفتاح الرفع"
+          rm -f "$KS"
+
       - uses: actions/upload-artifact@v4
         with:
           name: almaalim-android
@@ -43,8 +59,26 @@ jobs:
             almaalim-android/app/build/outputs/bundle/release/app-release.aab
             almaalim-android/app/build/outputs/apk/debug/app-debug.apk
 
+      # فرع الإعلانات: تُنشر المخرجات في إصدار مستقل بدل حفظها في main
+      - name: Publish ads build
+        if: github.ref == 'refs/heads/ads-almaalim'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p out
+          AAB=almaalim-android/app/build/outputs/bundle/release/app-release.aab
+          if jarsigner -verify "$AAB" | grep -q "jar verified"; then N=almaalim-ads-signed.aab; else N=almaalim-ads-unsigned.aab; fi
+          cp "$AAB" out/$N
+          cp almaalim-android/app/build/outputs/apk/debug/app-debug.apk out/almaalim-ads-test.apk
+          # بصمة شهادة التوقيع، لمطابقتها مع مفتاح الرفع المسجّل في Play قبل الرفع
+          SHA1=$(keytool -printcert -jarfile "$AAB" 2>/dev/null | sed -n 's/^[[:space:]]*SHA1: //p' | head -1)
+          echo "::notice::بصمة التوقيع SHA1: ${SHA1:-غير موقّعة}"
+          gh release delete almaalim-ads --yes --cleanup-tag 2>/dev/null || true
+          gh release create almaalim-ads out/* --target ads-almaalim --latest=false --title "المعالم الناضرة 1.2.1 (5) — نسخة الإعلانات" --notes "$N للرفع إلى Google Play. بصمة التوقيع SHA1: ${SHA1:-غير موقّعة}. نسخة التجربة تعرض إعلانات تجريبية."
+
       # تُحفظ المخرجات في المستودع ليُوقَّع الحزمة بعدها بمفتاح الرفع
       - name: Commit outputs
+        if: github.ref == 'refs/heads/main'
         run: |
           D=almaalim-android/dist
           mkdir -p $D
