@@ -113,7 +113,7 @@ jobs:
           path: emu/
 
       - name: Publish 1.4 build
-        if: github.ref == 'refs/heads/mawarith-1.4'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/mawarith-1.4'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -124,11 +124,11 @@ jobs:
           cp android/app/build/outputs/apk/debug/app-debug.apk out/mawarith-1.4-test.apk
           cp android/app/build/outputs/mapping/release/mapping.txt out/mawarith-1.4-mapping.txt
           gh release delete mawarith-1.4 --yes --cleanup-tag 2>/dev/null || true
-          gh release create mawarith-1.4 out/* --target mawarith-1.4 --latest=false --title "حاسبتنا الجعفرية 1.4 (6) — كود مضغوط" --notes "$N للرفع إلى Google Play."
+          gh release create mawarith-1.4 out/* --target "$GITHUB_REF_NAME" --latest=false --title "حاسبتنا الجعفرية 1.4 (6) — كود مضغوط" --notes "$N للرفع إلى Google Play."
 
       # تُحفظ المخرجات في الفرع ليُوقَّع الحزمة لاحقًا بمفتاح الرفع
       - name: Commit outputs
-        if: github.ref != 'refs/heads/ads-mawarith' && github.ref != 'refs/heads/in-app-review-mawarith' && github.ref != 'refs/heads/mawarith-1.4'
+        if: github.ref != 'refs/heads/main' && github.ref != 'refs/heads/ads-mawarith' && github.ref != 'refs/heads/in-app-review-mawarith' && github.ref != 'refs/heads/mawarith-1.4'
         run: |
           mkdir -p dist
           cp android/app/build/outputs/bundle/release/app-release.aab dist/mawarith-unsigned.aab
