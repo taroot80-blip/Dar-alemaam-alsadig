@@ -2,6 +2,16 @@ name: Android build
 
 on:
   workflow_dispatch:
+    inputs:
+      upload:
+        description: 'الرفع إلى Google Play'
+        type: choice
+        default: 'لا'
+        options: ['لا', 'مسودة في الاختبار المغلق', 'مسودة في الإنتاج']
+      forced:
+        description: 'تحديث ضروري (إجباري) لمن عنده نسخة أقدم'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -111,6 +121,23 @@ jobs:
         with:
           name: emulator-check
           path: emu/
+
+      # يحتاج إلى السر PLAY_KEY_JSON (ملف حساب الخدمة) وإلى حزمة موقّعة. يُحفظ مسودة، والنشر بيد صاحب الحساب
+      - name: Upload to Google Play as a draft
+        if: inputs.upload != 'لا' && inputs.upload != ''
+        env:
+          PLAY_KEY_JSON: ${{ secrets.PLAY_KEY_JSON }}
+          TARGET: ${{ inputs.upload }}
+          FORCED: ${{ inputs.forced }}
+        run: |
+          AAB=android/app/build/outputs/bundle/release/app-release.aab
+          [ -n "$PLAY_KEY_JSON" ] || { echo "::error::السر PLAY_KEY_JSON غير موجود"; exit 1; }
+          jarsigner -verify "$AAB" | grep -q "jar verified" || { echo "::error::الحزمة غير موقّعة: أضف سرّي مفتاح الرفع"; exit 1; }
+          case "$TARGET" in *الإنتاج) TRACK=production ;; *) TRACK=alpha ;; esac
+          if [ "$FORCED" = true ]; then P=5; else P=0; fi
+          printf '%s' "$PLAY_KEY_JSON" > "$RUNNER_TEMP/play.json"
+          trap 'rm -f "$RUNNER_TEMP/play.json"' EXIT
+          node tools/play-release.mjs publish --key "$RUNNER_TEMP/play.json" --app org.daralemaam.mawarith --aab "$AAB" --track "$TRACK" --priority "$P" --notes tools/release-notes.txt
 
       - name: Publish 1.4 build
         if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/mawarith-1.4'

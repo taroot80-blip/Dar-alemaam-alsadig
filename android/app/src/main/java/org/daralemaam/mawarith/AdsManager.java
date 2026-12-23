@@ -86,6 +86,17 @@ public final class AdsManager {
         if (ci.canRequestAds()) init();
     }
 
+    /** هل على التطبيق أن يعرض زر «خيارات الخصوصية»؟ نعم في أوروبا وبريطانيا وسويسرا فقط. */
+    public boolean privacyOptionsNeeded() {
+        return UserMessagingPlatform.getConsentInformation(act).getPrivacyOptionsRequirementStatus()
+                == ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED;
+    }
+
+    /** يفتح نافذة Google ليغيّر المستخدم موافقته أو يسحبها. */
+    public void showPrivacyOptions() {
+        UserMessagingPlatform.showPrivacyOptionsForm(act, e -> { });
+    }
+
     private void init() {
         if (started) return;
         started = true;

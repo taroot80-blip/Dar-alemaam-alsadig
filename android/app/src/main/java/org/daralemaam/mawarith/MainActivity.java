@@ -149,6 +149,16 @@ public class MainActivity extends Activity {
             });
         }
 
+        @JavascriptInterface
+        public boolean privacyNeeded() {
+            return ads != null && ads.privacyOptionsNeeded();
+        }
+
+        @JavascriptInterface
+        public void privacy() {
+            runOnUiThread(() -> { if (ads != null) ads.showPrivacyOptions(); });
+        }
+
         /** لحظة نجاح فعلية: ظهرت نتيجة القسمة. قد تُعرض بعدها نافذة تقييم Google Play. */
         @JavascriptInterface
         public void success() {

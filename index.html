@@ -557,6 +557,7 @@ footer{margin-top:18px}
       <div class="designer-actions no-print">
         <a class="btn btn-ghost btn-sm" href="mailto:taroot80@gmail.com">مراسلة</a>
         <button class="btn btn-ghost btn-sm" id="copyMail" type="button">نسخ البريد</button>
+        <button class="btn btn-ghost btn-sm" id="adPrivacy" type="button" hidden>خيارات الخصوصية للإعلانات</button>
       </div>
     </div>
   </div>
@@ -1933,6 +1934,9 @@ async function makePdf(){
 }
 $('#pdfBtn').onclick = makePdf;
 
+// زر سحب موافقة الإعلانات: يظهر في التطبيق وحده، وفي البلدان التي تشترطه
+$('#tab-about').addEventListener('click', () => { try { $('#adPrivacy').hidden = !(window.AndroidApp && window.AndroidApp.privacyNeeded && window.AndroidApp.privacyNeeded()); } catch(e){} });
+$('#adPrivacy').onclick = () => { try { window.AndroidApp.privacy(); } catch(e){} };
 $('#copyMail').onclick = async () => {
   const b = $('#copyMail'), mail = 'taroot80@gmail.com';
   try { if (window.AndroidApp && window.AndroidApp.copy) window.AndroidApp.copy(mail); else await navigator.clipboard.writeText(mail); b.textContent = 'نُسخ البريد'; }

@@ -38,7 +38,8 @@ def js(expr):
         if r.get("id") == n:
             return r["result"]["result"].get("value")
 
-checks["bridge"] = js("typeof AndroidApp.savePdf + typeof AndroidApp.success + typeof AndroidApp.adBreak + typeof AndroidApp.copy") == "function" * 4
+checks["bridge"] = js("typeof AndroidApp.savePdf + typeof AndroidApp.success + typeof AndroidApp.adBreak + typeof AndroidApp.copy + typeof AndroidApp.privacy") == "function" * 5
+checks["privacy call"] = js("AndroidApp.privacyNeeded()") in (True, False)
 js("document.querySelector('#example').click()"); time.sleep(3)
 js("document.querySelector('#calc').click()"); time.sleep(8); shot("2-result")
 text = js("document.querySelector('#result').innerText") or ""
